@@ -5,6 +5,11 @@ const DataGenerator = require('../generator/DataGenerator');
 const DataConverter = require('../utils/converter');
 
 const modelParser = new ModelParser();
+let scheduler = null;
+
+function setScheduler(schedulerInstance) {
+  scheduler = schedulerInstance;
+}
 
 router.post('/parse', (req, res) => {
   try {
@@ -242,4 +247,159 @@ router.get('/templates', (req, res) => {
   });
 });
 
-module.exports = router;
+router.get('/scheduler/status', (req, res) => {
+  try {
+    if (!scheduler) {
+      return res.status(500).json({
+        success: false,
+        error: '调度器未初始化'
+      });
+    }
+    res.json({
+      success: true,
+      data: scheduler.getStatus()
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+router.post('/scheduler/start', (req, res) => {
+  try {
+    if (!scheduler) {
+      return res.status(500).json({
+        success: false,
+        error: '调度器未初始化'
+      });
+    }
+
+    const { model } = req.body;
+    if (model) {
+      scheduler.setModel(model);
+    }
+
+    const result = scheduler.start();
+    res.json({
+      success: result.success,
+      message: result.message,
+      data: {
+        nextExecution: result.nextExecution,
+        status: scheduler.getStatus()
+      }
+    });
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+router.post('/scheduler/stop', (req, res) => {
+  try {
+    if (!scheduler) {
+      return res.status(500).json({
+        success: false,
+        error: '调度器未初始化'
+      });
+    }
+
+    const result = scheduler.stop();
+    res.json({
+      success: result.success,
+      message: result.message,
+      data: {
+        executionCount: result.executionCount
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+router.post('/scheduler/trigger', async (req, res) => {
+  try {
+    if (!scheduler) {
+      return res.status(500).json({
+        success: false,
+        error: '调度器未初始化'
+      });
+    }
+
+    const result = await scheduler.triggerNow();
+    res.json({
+      success: result.success,
+      message: result.success ? '手动触发成功' : '手动触发失败',
+      data: result
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+router.post('/scheduler/config', (req, res) => {
+  try {
+    if (!scheduler) {
+      return res.status(500).json({
+        success: false,
+        error: '调度器未初始化'
+      });
+    }
+
+    const { interval, count, model, outputDir, format, seed, autoIncrementSeed } = req.body;
+    const result = scheduler.updateConfig({
+      interval,
+      count,
+      model,
+      outputDir,
+      format,
+      seed,
+      autoIncrementSeed
+    });
+
+    res.json(result);
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+router.get('/scheduler/history', (req, res) => {
+  try {
+    if (!scheduler) {
+      return res.status(500).json({
+        success: false,
+        error: '调度器未初始化'
+      });
+    }
+
+    const limit = parseInt(req.query.limit) || 10;
+    const history = scheduler.getHistory(limit);
+
+    res.json({
+      success: true,
+      data: history
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+module.exports = {
+  router,
+  setScheduler
+};

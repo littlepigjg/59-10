@@ -1,10 +1,15 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
-const apiRoutes = require('./routes/api');
+const { router: apiRoutes, setScheduler } = require('./routes/api');
+const TaskScheduler = require('./scheduler/TaskScheduler');
+const config = require('./config');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+const scheduler = new TaskScheduler();
+setScheduler(scheduler);
 
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
@@ -25,7 +30,13 @@ app.get('/api', (req, res) => {
       'POST /api/export/json': '导出JSON',
       'POST /api/export/csv': '导出CSV',
       'GET /api/types': '获取支持的类型和格式',
-      'GET /api/templates': '获取预设模板'
+      'GET /api/templates': '获取预设模板',
+      'GET /api/scheduler/status': '获取调度器状态',
+      'POST /api/scheduler/start': '启动定时任务',
+      'POST /api/scheduler/stop': '停止定时任务',
+      'POST /api/scheduler/trigger': '手动触发一次任务',
+      'POST /api/scheduler/config': '更新调度器配置',
+      'GET /api/scheduler/history': '获取执行历史记录'
     }
   });
 });
@@ -51,6 +62,7 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, () => {
+  const status = scheduler.getStatus();
   console.log(`
 ╔════════════════════════════════════════════════════════════╗
 ║                                                            ║
@@ -59,8 +71,26 @@ app.listen(PORT, () => {
 ║   Frontend: http://localhost:${PORT}                        ║
 ║   API:      http://localhost:${PORT}/api                     ║
 ║                                                            ║
+║   ⏰ Task Scheduler:                                        ║
+║      - Default interval: ${status.intervalFormatted}                        ║
+║      - Default count: ${status.count} records                            ║
+║      - Default format: ${status.format}                                  ║
+║      - Output dir: ${status.outputDir}  ║
+║                                                            ║
 ║   Press Ctrl+C to stop the server                          ║
 ║                                                            ║
 ╚════════════════════════════════════════════════════════════╝
   `);
+});
+
+process.on('SIGTERM', () => {
+  console.log('\n收到 SIGTERM 信号，正在优雅关闭...');
+  scheduler.destroy();
+  process.exit(0);
+});
+
+process.on('SIGINT', () => {
+  console.log('\n收到 SIGINT 信号，正在优雅关闭...');
+  scheduler.destroy();
+  process.exit(0);
 });
